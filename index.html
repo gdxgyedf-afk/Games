@@ -119,6 +119,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x79cfff);
 scene.fog = new THREE.Fog(0xc7eafa, 85, 220);
 
+/* 16:9 camera: on screens narrower than 16:9, zoom out so the full 16:9 view stays visible */
+{const P=THREE.PerspectiveCamera.prototype,up=P.updateProjectionMatrix;P.updateProjectionMatrix=function(){if(Math.abs(this.aspect-innerWidth/innerHeight)<.05)this.zoom=Math.min(1,this.aspect/(16/9));up.call(this);};}
 const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 300);
 const renderer = (C=>{C.lights_fragment_end+="\nreflectedLight.indirectDiffuse+=diffuseColor.rgb*pow(1.0-abs(dot(normal,normalize(vViewPosition))),4.0)*0.9;";C.tonemapping_fragment="gl_FragColor.rgb=max(mix(vec3(dot(gl_FragColor.rgb,vec3(.299,.587,.114))),gl_FragColor.rgb,1.18),0.0);\n"+C.tonemapping_fragment;return new THREE.WebGLRenderer({antialias:false,powerPreference:"high-performance"});})(THREE.ShaderChunk);
 renderer.setSize(innerWidth, innerHeight);
@@ -1238,7 +1240,7 @@ function fireSkill(id,p,t,dt,f,hand,chest){
 }
 function updateFire(dt,t){
   FIRE_T.value=t;PS_UNI.uTime.value=t%100;
-  PS_UNI.uScale.value=renderer.getDrawingBufferSize(_v2).y/(2*Math.tan(camera.fov*Math.PI/360));
+  PS_UNI.uScale.value=renderer.getDrawingBufferSize(_v2).y/(2*Math.tan(camera.fov*Math.PI/360))*camera.zoom;
   updateFireballs(dt);updateGiantFists(dt);updateWizard(dt,t);
   for(const d of dogs){if(d.dead||!(d.burn>0))continue;d.burn-=dt;d.bt=(d.bt||0)+dt;const g=d.group.position;
     if(Math.random()<.9)FIRE.spawn(g.x+RR()*.7,g.y+.3+Math.random()*1.1,g.z+RR()*.7,RR()*.5,1.6+Math.random(),RR()*.5,.75,.15,.55,1,.8,0);
@@ -4168,11 +4170,15 @@ function animate(){
 }
 animate();
 
-addEventListener("resize",()=>{
+function fitScreen(){
+  if(!innerWidth||!innerHeight)return;
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
-});
+}
+// some phones report the new size late after rotating or going fullscreen
+["resize","orientationchange","fullscreenchange","webkitfullscreenchange","pageshow"].forEach(e=>addEventListener(e,()=>{fitScreen();setTimeout(fitScreen,350);}));
+fitScreen();
 
 // ===================== VILLAGE CHEST (v37): 10 slots, store weapons + fruit safely =====================
 (function(){
@@ -5454,7 +5460,7 @@ function animate(dt){const p=pose;flow+=dt;
  else if(p&&k>=1){if(p.lock)window.__mountAnim=false;pose=null;}
  if(!pose&&bw<.004){goal=null;bw=0;torso.position.y=1.55;for(const l of legs)l.position.y=1.45;}}
 const tmp=new T.Vector2(),prev=window.__flyPose;
-window.__flyPose=dt=>{prev&&prev(dt);U.value+=dt;K.value=renderer.getDrawingBufferSize(tmp).y/(2*Math.tan(camera.fov*PI/360));
+window.__flyPose=dt=>{prev&&prev(dt);U.value+=dt;K.value=renderer.getDrawingBufferSize(tmp).y/(2*Math.tan(camera.fov*PI/360))*camera.zoom;
  if(got&&weapon!=="fist")equip("fist");if(stage===1)track();animate(dt);
  for(let i=fx.length-1;i>=0;i--)if(!fx[i](dt))fx.splice(i,1);
  for(let i=0;i<N;i++){const d=D[i];if(!d||d.l<=0){aa[i]=0;continue;}d.l-=dt;d.vy-=d.g*dt;d.x+=d.vx*dt;d.y=Math.max(.05,d.y+d.vy*dt);d.z+=d.vz*dt;pa[i*3]=d.x;pa[i*3+1]=d.y;pa[i*3+2]=d.z;sa[i]=d.s;aa[i]=Math.max(0,d.l/d.m)*(d.s>.5?.18:.9);}
